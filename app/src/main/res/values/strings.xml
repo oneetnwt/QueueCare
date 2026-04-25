@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">QueueCare</string>
+    <string name="app_desc">Skip the Line, Care on Time</string>
+    <string name="login_heading">Welcome Back</string>
+    <string name="login_subheading">Log in to QueueCare to manage your appointments</string>
+    <string name="email_label">Email</string>
+    <string name="email_placeholder">johndoe@example.com</string>
+    <string name="password_label">Password</string>
+    <string name="password_placeholder">••••••••</string>
+    <string name="confirm_password_label">Confirm Password</string>
+    <string name="confirm_password_placeholder">••••••••</string>
+    <string name="forgot_btn">Forgot Password?</string>
+    <string name="login_btn">Log in</string>
+    <string name="or_divider">OR</string>
+    <string name="google_btn">Continue with Google</string>
+    <string name="signup_btn">Don\'t have an account? <font color="#FF7A00">Sign up</font></string>
+    <string name="login_footer">Already have an account? <font color="#FF7A00">Log in</font></string>
+    <string name="logo_desc">QueueCare Logo</string>
+    <string name="signup_heading">Join QueueCare</string>
+    <string name="signup_subheading">Create an account to book and manage appointments</string>
+    <string name="firstname_placeholder">John</string>
+    <string name="lastname_placeholder">Doe</string>
+    <string name="firstname_label">First Name</string>
+    <string name="lastname_label">Last Name</string>
+    <string name="signup_action_btn">Create Account</string>
+</resources>

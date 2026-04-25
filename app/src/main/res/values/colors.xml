@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- PRIMARY (Orange - Health, energy, warmth) -->
+    <color name="primary_orange">#CC5500</color>
+    <color name="primary_orange_dark">#E66A00</color>
+    <color name="primary_orange_light">#FFA64D</color>
+
+    <!-- PRIMARY FOREGROUND (Text/icons on orange background) -->
+    <color name="primary_foreground">#FFFFFF</color>
+
+    <!-- SECONDARY (Calm support colors for health UI) -->
+    <color name="secondary_blue">#2D9CDB</color>
+    <color name="secondary_blue_light">#6EC6FF</color>
+
+    <!-- SECONDARY FOREGROUND (Text/icons on blue background) -->
+    <color name="secondary_foreground">#FFFFFF</color>
+
+    <!-- ACCENT (For highlights, buttons, alerts) -->
+    <color name="accent_green">#27AE60</color>
+    <color name="accent_red">#EB5757</color>
+
+    <!-- SEMANTIC COLORS -->
+    <color name="success_green">#27AE60</color>
+    <color name="error_red">#EB5757</color>
+
+    <!-- BACKGROUND (Clean medical look) -->
+    <color name="background_white">#FFFFFF</color>
+    <color name="background_soft">#F7F9FC</color>
+
+    <!-- TEXT COLORS (Default app text) -->
+    <color name="text_primary">#1F1F1F</color>
+    <color name="text_secondary">#6B7280</color>
+
+    <!-- NEUTRALS -->
+    <color name="gray_light">#E5E7EB</color>
+    <color name="gray">#9CA3AF</color>
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+
+</resources>

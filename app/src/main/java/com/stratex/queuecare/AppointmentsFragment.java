@@ -1,0 +1,191 @@
+package com.stratex.queuecare;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Bundle;
+import android.util.Base64;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.tabs.TabLayout;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.ValueEventListener;
+import com.stratex.queuecare.adapters.AppointmentAdapter;
+import com.stratex.queuecare.models.Appointment;
+import com.stratex.queuecare.models.User;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.facebook.shimmer.ShimmerFrameLayout;
+
+public class AppointmentsFragment extends Fragment {
+
+    private RecyclerView appointmentsRecyclerView;
+    private LinearLayout noDataLayout;
+    private View skeletonAppointments;
+    private AppointmentAdapter adapter;
+    private List<Appointment> allAppointments;
+    private List<Appointment> filteredAppointments;
+    private DatabaseReference mDatabase;
+    private FirebaseAuth mAuth;
+    private ImageView profileImage;
+    private int currentTab = 0; // 0 for Upcoming, 1 for Past
+    private boolean isDataLoaded = false;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        View view = inflater.inflate(R.layout.fragment_appointments, container, false);
+
+        mAuth = FirebaseAuth.getInstance();
+        mDatabase = FirebaseDatabase.getInstance().getReference();
+        FirebaseUser user = mAuth.getCurrentUser();
+
+        TabLayout tabLayout = view.findViewById(R.id.appointmentTabs);
+        appointmentsRecyclerView = view.findViewById(R.id.appointmentsRecyclerView);
+        noDataLayout = view.findViewById(R.id.noDataLayout);
+        skeletonAppointments = view.findViewById(R.id.skeletonAppointments);
+        profileImage = view.findViewById(R.id.profileImageSmall);
+
+        allAppointments = new ArrayList<>();
+        filteredAppointments = new ArrayList<>();
+        adapter = new AppointmentAdapter(filteredAppointments);
+        appointmentsRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
+        appointmentsRecyclerView.setAdapter(adapter);
+
+        if (user != null) {
+            fetchAppointments(user.getUid());
+            fetchUserData(user.getUid());
+        }
+
+        profileImage.setOnClickListener(v -> {
+            View profileContainer = getActivity().findViewById(R.id.profile_container);
+            if (profileContainer != null) {
+                profileContainer.setVisibility(View.VISIBLE);
+                getParentFragmentManager().beginTransaction()
+                        .setCustomAnimations(
+                                R.anim.slide_in_right,
+                                0,
+                                0,
+                                R.anim.slide_out_right
+                        )
+                        .replace(R.id.profile_container, new ProfileFragment())
+                        .addToBackStack(null)
+                        .commit();
+            }
+        });
+
+        tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                currentTab = tab.getPosition();
+                filterAppointments();
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {}
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {}
+        });
+
+        return view;
+    }
+
+    private void fetchUserData(String uid) {
+        mDatabase.child("users").child(uid).addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                User user = snapshot.getValue(User.class);
+                if (user != null && isAdded()) {
+                    if (user.getProfilePictureUrl() != null && !user.getProfilePictureUrl().isEmpty()) {
+                        try {
+                            byte[] imageBytes = Base64.decode(user.getProfilePictureUrl(), Base64.NO_WRAP);
+                            Bitmap decodedByte = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                            profileImage.setImageBitmap(decodedByte);
+                        } catch (Exception e) {
+                            profileImage.setImageResource(R.drawable.ic_profile);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {}
+        });
+    }
+
+    private void fetchAppointments(String uid) {
+        mDatabase.child("appointments").addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                allAppointments.clear();
+                for (DataSnapshot postSnapshot : snapshot.getChildren()) {
+                    Appointment appointment = postSnapshot.getValue(Appointment.class);
+                    if (appointment != null && uid.equals(postSnapshot.child("userId").getValue(String.class))) {
+                        appointment.setId(postSnapshot.getKey());
+                        allAppointments.add(appointment);
+                    }
+                }
+                isDataLoaded = true;
+                filterAppointments();
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                isDataLoaded = true;
+                filterAppointments();
+            }
+        });
+    }
+
+    private void filterAppointments() {
+        if (!isAdded()) return;
+
+        filteredAppointments.clear();
+        for (Appointment appt : allAppointments) {
+            if (currentTab == 0) {
+                if ("Upcoming".equalsIgnoreCase(appt.getStatus())) {
+                    filteredAppointments.add(appt);
+                }
+            } else {
+                if ("Completed".equalsIgnoreCase(appt.getStatus()) || "Cancelled".equalsIgnoreCase(appt.getStatus())) {
+                    filteredAppointments.add(appt);
+                }
+            }
+        }
+        
+        if (isDataLoaded) {
+            if (skeletonAppointments != null) {
+                skeletonAppointments.setVisibility(View.GONE);
+            }
+            
+            // Show/Hide No Data Layout
+            if (filteredAppointments.isEmpty()) {
+                noDataLayout.setVisibility(View.VISIBLE);
+                appointmentsRecyclerView.setVisibility(View.GONE);
+            } else {
+                noDataLayout.setVisibility(View.GONE);
+                appointmentsRecyclerView.setVisibility(View.VISIBLE);
+            }
+        }
+
+        adapter.notifyDataSetChanged();
+    }
+}

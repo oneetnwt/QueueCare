@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.facebook.shimmer.ShimmerFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/shimmer_view_container"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    app:shimmer_auto_start="true"
+    app:shimmer_duration="800">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- Skeleton Item 1 -->
+        <include layout="@layout/skeleton_item_chat_row" />
+        <!-- Skeleton Item 2 -->
+        <include layout="@layout/skeleton_item_chat_row" />
+        <!-- Skeleton Item 3 -->
+        <include layout="@layout/skeleton_item_chat_row" />
+        <!-- Skeleton Item 4 -->
+        <include layout="@layout/skeleton_item_chat_row" />
+        <!-- Skeleton Item 5 -->
+        <include layout="@layout/skeleton_item_chat_row" />
+
+    </LinearLayout>
+</com.facebook.shimmer.ShimmerFrameLayout>
