@@ -1,15 +1,48 @@
+# IntelliJ / Android Studio
 *.iml
-.gradle
-/local.properties
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/compiler.xml
+/.idea/deploymentTargetDropDown.xml
+
+# Gradle
+.gradle/
+**/build/
+
+# Android local configuration
+/local.properties
+
+# NDK / CMake
+.externalNativeBuild/
+.cxx/
+
+# Build outputs and captures
+/captures/
+/app/release/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing files (never commit private keys)
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Environment / secret files
+.env
+.env.*
+*.properties.local
+/app/google-services.json
+
+# Logs
+*.log
+
+# OS files
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+Thumbs.db
