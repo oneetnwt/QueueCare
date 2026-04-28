@@ -3,6 +3,7 @@ package com.stratex.queuecare;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -88,16 +89,26 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     static class SentMessageHolder extends RecyclerView.ViewHolder {
         TextView messageText, timeText;
+        ProgressBar sendingLoader;
 
         SentMessageHolder(@NonNull View itemView) {
             super(itemView);
             messageText = itemView.findViewById(R.id.messageText);
             timeText = itemView.findViewById(R.id.timeText);
+            sendingLoader = itemView.findViewById(R.id.sendingLoader);
         }
 
         void bind(ChatMessage message) {
             messageText.setText(message.getText());
             timeText.setText(formatTime(message.getTimestamp()));
+            
+            if (ChatMessage.STATUS_SENDING.equals(message.getStatus())) {
+                sendingLoader.setVisibility(View.VISIBLE);
+                timeText.setVisibility(View.GONE);
+            } else {
+                sendingLoader.setVisibility(View.GONE);
+                timeText.setVisibility(View.VISIBLE);
+            }
         }
     }
 

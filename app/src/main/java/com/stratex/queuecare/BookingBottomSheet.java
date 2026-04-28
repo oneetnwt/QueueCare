@@ -16,15 +16,26 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential;
+import com.google.api.client.http.javanet.NetHttpTransport;
+import com.google.api.client.json.gson.GsonFactory;
+import com.google.api.client.util.DateTime;
+import com.google.api.services.calendar.CalendarScopes;
+import com.google.api.services.calendar.model.Event;
+import com.google.api.services.calendar.model.EventDateTime;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import android.util.Log;
 
 public class BookingBottomSheet extends BottomSheetDialogFragment {
 
@@ -110,6 +121,7 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
                     .addOnCompleteListener(task -> {
                         if (task.isSuccessful()) {
                             Toast.makeText(getContext(), "Booking confirmed!", Toast.LENGTH_LONG).show();
+                            addEventToGoogleCalendar(service, selectedCalendar, notes);
                             dismiss();
                         } else {
                             confirmBtn.setEnabled(true);
@@ -118,6 +130,60 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
                         }
                     });
         }
+    }
+
+    private void addEventToGoogleCalendar(String service, Calendar calendar, String notes) {
+        GoogleSignInAccount account = GoogleSignIn.getLastSignedInAccount(requireContext());
+        if (account == null) {
+            Log.d("GoogleCalendar", "No Google account found for calendar sync");
+            return;
+        }
+
+        new Thread(() -> {
+            try {
+                GoogleAccountCredential credential = GoogleAccountCredential.usingOAuth2(
+                        requireContext(), Collections.singleton(CalendarScopes.CALENDAR));
+                credential.setSelectedAccount(account.getAccount());
+
+                com.google.api.services.calendar.Calendar serviceClient = new com.google.api.services.calendar.Calendar.Builder(
+                        new NetHttpTransport(),
+                        new GsonFactory(),
+                        credential)
+                        .setApplicationName("QueueCare")
+                        .build();
+
+                Event event = new Event()
+                        .setSummary("QueueCare Appointment: " + service)
+                        .setDescription(notes.isEmpty() ? "No notes provided" : notes)
+                        .setLocation("QueueCare Medical Clinic");
+
+                String timeZone = java.util.TimeZone.getDefault().getID();
+                DateTime startDateTime = new DateTime(calendar.getTime());
+                EventDateTime start = new EventDateTime()
+                        .setDateTime(startDateTime)
+                        .setTimeZone(timeZone);
+                event.setStart(start);
+
+                // Add 30 minutes for duration
+                Calendar endCalendar = (Calendar) calendar.clone();
+                endCalendar.add(Calendar.MINUTE, 30);
+                DateTime endDateTime = new DateTime(endCalendar.getTime());
+                EventDateTime end = new EventDateTime()
+                        .setDateTime(endDateTime)
+                        .setTimeZone(timeZone);
+                event.setEnd(end);
+
+                serviceClient.events().insert("primary", event).execute();
+                
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> 
+                        Toast.makeText(getContext(), "Added to Google Calendar", Toast.LENGTH_SHORT).show()
+                    );
+                }
+            } catch (Exception e) {
+                Log.e("GoogleCalendar", "Error adding event", e);
+            }
+        }).start();
     }
 
     private void updateServiceSpinner(int dayOfWeek) {

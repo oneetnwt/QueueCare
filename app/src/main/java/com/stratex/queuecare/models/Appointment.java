@@ -2,6 +2,7 @@ package com.stratex.queuecare.models;
 
 public class Appointment {
     private String id;
+    private String userId;
     private String serviceName;
     private String patientName;
     private String date;
@@ -19,26 +20,12 @@ public class Appointment {
         this.status = status;
     }
 
-    public Appointment(String id, String serviceName, String date, String time, String status) {
-        this.id = id;
-        this.serviceName = serviceName;
-        this.date = date;
-        this.time = time;
-        this.status = status;
-    }
-
-    public Appointment(String id, String patientName, String serviceName, String date, String time, String status) {
-        this.id = id;
-        this.patientName = patientName;
-        this.serviceName = serviceName;
-        this.date = date;
-        this.time = time;
-        this.status = status;
-    }
-
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
+
     public String getServiceName() { return serviceName; }
     public void setServiceName(String serviceName) { this.serviceName = serviceName; }
 

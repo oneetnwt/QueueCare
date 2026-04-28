@@ -24,12 +24,14 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.stratex.queuecare.R;
 import com.stratex.queuecare.models.Appointment;
+import com.stratex.queuecare.models.User;
 
 import java.util.List;
 
 public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.ViewHolder> {
 
     private List<Appointment> appointments;
+    private String userRole = User.ROLE_USER;
 
     public AppointmentAdapter(List<Appointment> appointments) {
         this.appointments = appointments;
@@ -38,6 +40,10 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
     public void updateData(List<Appointment> appointments) {
         this.appointments = appointments;
         notifyDataSetChanged();
+    }
+
+    public void setUserRole(String role) {
+        this.userRole = role;
     }
 
     @NonNull
@@ -50,6 +56,34 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         Appointment appointment = appointments.get(position);
+        
+        // Dynamic fetch of Patient Name from users node
+        if (appointment.getUserId() != null) {
+            DatabaseReference userRef = FirebaseDatabase.getInstance().getReference("users").child(appointment.getUserId());
+            userRef.addListenerForSingleValueEvent(new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    if (snapshot.exists()) {
+                        String firstName = snapshot.child("firstName").getValue(String.class);
+                        String lastName = snapshot.child("lastName").getValue(String.class);
+                        String fullName = (firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "");
+                        holder.patientName.setText(fullName.trim().isEmpty() ? "Patient" : fullName);
+                        // Cache it in the model for when scrolling back
+                        appointment.setPatientName(fullName);
+                    } else {
+                        holder.patientName.setText("Unknown Patient");
+                    }
+                }
+
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {
+                    holder.patientName.setText("Error Loading");
+                }
+            });
+        } else {
+            holder.patientName.setText(appointment.getPatientName() != null ? appointment.getPatientName() : "No Name");
+        }
+
         holder.serviceName.setText(appointment.getServiceName());
         
         // Split date (e.g., "22 April" -> "22", "Apr")
@@ -69,7 +103,7 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
         holder.status.setText(appointment.getStatus());
 
         // Update UI based on status
-        if ("Done".equalsIgnoreCase(appointment.getStatus())) {
+        if ("Done".equalsIgnoreCase(appointment.getStatus()) || "Completed".equalsIgnoreCase(appointment.getStatus())) {
             holder.status.setTextColor(Color.parseColor("#27AE60")); // success_green
             holder.itemView.setAlpha(0.7f);
         } else {
@@ -77,13 +111,23 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
             holder.itemView.setAlpha(1.0f);
         }
 
-        holder.itemView.setOnClickListener(v -> {
-            if ("Done".equalsIgnoreCase(appointment.getStatus())) {
-                Toast.makeText(v.getContext(), "This appointment has already been completed.", Toast.LENGTH_SHORT).show();
-            } else if ("Upcoming".equalsIgnoreCase(appointment.getStatus()) || "Waiting".equalsIgnoreCase(appointment.getStatus())) {
-                showQRCodeDialog(v.getContext(), appointment);
-            }
-        });
+        // Only set click listener if the user is not a medical worker
+        if (User.ROLE_MEDICAL_WORKER.equalsIgnoreCase(userRole) || "health_worker".equalsIgnoreCase(userRole)) {
+            holder.itemView.setOnClickListener(null);
+            holder.itemView.setClickable(false);
+            holder.itemView.setFocusable(false);
+        } else {
+            holder.itemView.setClickable(true);
+            holder.itemView.setFocusable(true);
+            holder.itemView.setOnClickListener(v -> {
+                // Patients see QR codes for active appointments
+                if ("Done".equalsIgnoreCase(appointment.getStatus()) || "Completed".equalsIgnoreCase(appointment.getStatus())) {
+                    Toast.makeText(v.getContext(), "This appointment has already been completed.", Toast.LENGTH_SHORT).show();
+                } else if ("Upcoming".equalsIgnoreCase(appointment.getStatus()) || "Waiting".equalsIgnoreCase(appointment.getStatus())) {
+                    showQRCodeDialog(v.getContext(), appointment);
+                }
+            });
+        }
     }
 
     private void showQRCodeDialog(android.content.Context context, Appointment appointment) {
@@ -106,7 +150,6 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
         
         AlertDialog dialog = builder.create();
 
-        // Add real-time listener to close dialog when status becomes "Done"
         DatabaseReference appointmentRef = FirebaseDatabase.getInstance().getReference("appointments")
                 .child(appointment.getId()).child("status");
         
@@ -114,7 +157,7 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 String status = snapshot.getValue(String.class);
-                if ("Done".equalsIgnoreCase(status)) {
+                if ("Done".equalsIgnoreCase(status) || "Completed".equalsIgnoreCase(status)) {
                     if (dialog.isShowing()) {
                         dialog.dismiss();
                         Toast.makeText(context, "Appointment verified and completed!", Toast.LENGTH_LONG).show();
@@ -154,10 +197,11 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView serviceName, appointmentDay, appointmentMonth, appointmentTime, status;
+        TextView patientName, serviceName, appointmentDay, appointmentMonth, appointmentTime, status;
 
         ViewHolder(View itemView) {
             super(itemView);
+            patientName = itemView.findViewById(R.id.patientName);
             serviceName = itemView.findViewById(R.id.serviceName);
             appointmentDay = itemView.findViewById(R.id.appointmentDay);
             appointmentMonth = itemView.findViewById(R.id.appointmentMonth);

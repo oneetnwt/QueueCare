@@ -25,7 +25,6 @@ import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
-import com.facebook.shimmer.ShimmerFrameLayout;
 import com.stratex.queuecare.adapters.AnnouncementAdapter;
 import com.stratex.queuecare.adapters.AppointmentAdapter;
 import com.stratex.queuecare.models.Announcement;
@@ -42,6 +41,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class DashboardFragment extends Fragment {
 
@@ -144,6 +144,7 @@ public class DashboardFragment extends Fragment {
                             byte[] decodedString = Base64.decode(user.getProfilePictureUrl(), Base64.DEFAULT);
                             Bitmap decodedByte = BitmapFactory.decodeByteArray(decodedString, 0, decodedString.length);
                             profileImage.setImageBitmap(decodedByte);
+                            profileImage.setPadding(0,0,0,0);
                         } catch (Exception e) {
                             profileImage.setImageResource(R.drawable.ic_profile);
                         }
@@ -166,6 +167,7 @@ public class DashboardFragment extends Fragment {
                 for (DataSnapshot postSnapshot : snapshot.getChildren()) {
                     Appointment appointment = postSnapshot.getValue(Appointment.class);
                     if (appointment != null && uid.equals(postSnapshot.child("userId").getValue(String.class))) {
+                        appointment.setId(postSnapshot.getKey());
                         appointments.add(appointment);
                         if ("Upcoming".equalsIgnoreCase(appointment.getStatus())) {
                             upcomingCount++;
@@ -173,18 +175,43 @@ public class DashboardFragment extends Fragment {
                     }
                 }
                 
-                // Sort appointments: closest date first
                 sortAppointments(appointments);
-                
                 upcomingCountText.setText(String.valueOf(upcomingCount));
                 updateWaitTime(appointments);
-                
-                AppointmentAdapter adapter = new AppointmentAdapter(appointments);
-                appointmentsRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
-                appointmentsRecyclerView.setAdapter(adapter);
 
-                appointmentsLoaded = true;
-                checkLoadingComplete();
+                if (appointments.isEmpty()) {
+                    appointmentsLoaded = true;
+                    checkLoadingComplete();
+                    return;
+                }
+
+                // Pre-fetch names for all appointments to avoid the "No Name" flicker
+                AtomicInteger pendingNames = new AtomicInteger(appointments.size());
+                for (Appointment appt : appointments) {
+                    if (appt.getUserId() != null) {
+                        mDatabase.child("users").child(appt.getUserId()).addListenerForSingleValueEvent(new ValueEventListener() {
+                            @Override
+                            public void onDataChange(@NonNull DataSnapshot userSnapshot) {
+                                String fName = userSnapshot.child("firstName").getValue(String.class);
+                                String lName = userSnapshot.child("lastName").getValue(String.class);
+                                appt.setPatientName((fName != null ? fName : "") + " " + (lName != null ? lName : ""));
+                                
+                                if (pendingNames.decrementAndGet() == 0) {
+                                    displayAppointments(appointments);
+                                }
+                            }
+                            @Override public void onCancelled(@NonNull DatabaseError error) {
+                                if (pendingNames.decrementAndGet() == 0) {
+                                    displayAppointments(appointments);
+                                }
+                            }
+                        });
+                    } else {
+                        if (pendingNames.decrementAndGet() == 0) {
+                            displayAppointments(appointments);
+                        }
+                    }
+                }
             }
 
             @Override
@@ -193,6 +220,16 @@ public class DashboardFragment extends Fragment {
                 checkLoadingComplete();
             }
         });
+    }
+
+    private void displayAppointments(List<Appointment> appointments) {
+        if (!isAdded()) return;
+        AppointmentAdapter adapter = new AppointmentAdapter(appointments);
+        appointmentsRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
+        appointmentsRecyclerView.setAdapter(adapter);
+        
+        appointmentsLoaded = true;
+        checkLoadingComplete();
     }
 
     private void updateWaitTime(List<Appointment> appointments) {

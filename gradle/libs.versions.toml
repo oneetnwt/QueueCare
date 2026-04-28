@@ -9,8 +9,14 @@ activity = "1.13.0"
 constraintlayout = "2.2.1"
 zxing = "3.5.4"
 zxing-embedded = "4.3.0"
+google-api-client = "2.2.0"
+google-calendar = "v3-rev20220715-2.0.0"
+google-http-gson = "1.42.3"
 
 [libraries]
+google-api-client-android = { group = "com.google.api-client", name = "google-api-client-android", version.ref = "google-api-client" }
+google-api-services-calendar = { group = "com.google.apis", name = "google-api-services-calendar", version.ref = "google-calendar" }
+google-http-client-gson = { group = "com.google.http-client", name = "google-http-client-gson", version.ref = "google-http-gson" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

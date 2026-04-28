@@ -45,8 +45,7 @@
                 app:layout_constraintTop_toTopOf="parent"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
                 app:strokeColor="@color/primary_orange"
-                app:strokeWidth="1.5dp"
-                app:tint="@color/primary_orange" />
+                app:strokeWidth="1.5dp" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>
     </com.google.android.material.appbar.AppBarLayout>

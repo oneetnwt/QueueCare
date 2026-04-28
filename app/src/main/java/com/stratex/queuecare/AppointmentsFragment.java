@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,9 +33,9 @@ import com.stratex.queuecare.models.User;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.facebook.shimmer.ShimmerFrameLayout;
-
 public class AppointmentsFragment extends Fragment {
+
+    private static final String TAG = "AppointmentsFragment";
 
     private RecyclerView appointmentsRecyclerView;
     private LinearLayout noDataLayout;
@@ -45,8 +46,9 @@ public class AppointmentsFragment extends Fragment {
     private DatabaseReference mDatabase;
     private FirebaseAuth mAuth;
     private ImageView profileImage;
-    private int currentTab = 0; // 0 for Upcoming, 1 for Past
+    private int currentTab = 0; // 0 for Upcoming, 1 for Past/Done
     private boolean isDataLoaded = false;
+    private String userRole = User.ROLE_USER;
 
     @Nullable
     @Override
@@ -70,7 +72,7 @@ public class AppointmentsFragment extends Fragment {
         appointmentsRecyclerView.setAdapter(adapter);
 
         if (user != null) {
-            fetchAppointments(user.getUid());
+            checkUserRoleAndFetch(user.getUid());
             fetchUserData(user.getUid());
         }
 
@@ -108,6 +110,28 @@ public class AppointmentsFragment extends Fragment {
         return view;
     }
 
+    private void checkUserRoleAndFetch(String uid) {
+        mDatabase.child("users").child(uid).child("role").addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                String role = snapshot.getValue(String.class);
+                if (role != null) {
+                    userRole = role;
+                    // Fix: Set the role to the adapter so it knows whether to show QR or not
+                    if (adapter != null) {
+                        adapter.setUserRole(userRole);
+                    }
+                }
+                fetchAppointments(uid);
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                fetchAppointments(uid);
+            }
+        });
+    }
+
     private void fetchUserData(String uid) {
         mDatabase.child("users").child(uid).addValueEventListener(new ValueEventListener() {
             @Override
@@ -118,7 +142,10 @@ public class AppointmentsFragment extends Fragment {
                         try {
                             byte[] imageBytes = Base64.decode(user.getProfilePictureUrl(), Base64.NO_WRAP);
                             Bitmap decodedByte = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-                            profileImage.setImageBitmap(decodedByte);
+                            if (decodedByte != null) {
+                                profileImage.setImageBitmap(decodedByte);
+                                profileImage.setPadding(0, 0, 0, 0);
+                            }
                         } catch (Exception e) {
                             profileImage.setImageResource(R.drawable.ic_profile);
                         }
@@ -138,9 +165,19 @@ public class AppointmentsFragment extends Fragment {
                 allAppointments.clear();
                 for (DataSnapshot postSnapshot : snapshot.getChildren()) {
                     Appointment appointment = postSnapshot.getValue(Appointment.class);
-                    if (appointment != null && uid.equals(postSnapshot.child("userId").getValue(String.class))) {
+                    if (appointment != null) {
                         appointment.setId(postSnapshot.getKey());
-                        allAppointments.add(appointment);
+                        
+                        if (User.ROLE_MEDICAL_WORKER.equalsIgnoreCase(userRole) || "health_worker".equalsIgnoreCase(userRole)) {
+                            // Worker sees all appointments for the clinic
+                            allAppointments.add(appointment);
+                        } else {
+                            // Patient sees only their own
+                            String apptUserId = postSnapshot.child("userId").getValue(String.class);
+                            if (uid.equals(apptUserId)) {
+                                allAppointments.add(appointment);
+                            }
+                        }
                     }
                 }
                 isDataLoaded = true;
@@ -160,12 +197,21 @@ public class AppointmentsFragment extends Fragment {
 
         filteredAppointments.clear();
         for (Appointment appt : allAppointments) {
+            String status = appt.getStatus();
             if (currentTab == 0) {
-                if ("Upcoming".equalsIgnoreCase(appt.getStatus())) {
-                    filteredAppointments.add(appt);
+                // Tab: Upcoming / Waiting
+                if (User.ROLE_MEDICAL_WORKER.equalsIgnoreCase(userRole) || "health_worker".equalsIgnoreCase(userRole)) {
+                    if ("Waiting".equalsIgnoreCase(status) || "Upcoming".equalsIgnoreCase(status)) {
+                        filteredAppointments.add(appt);
+                    }
+                } else {
+                    if ("Upcoming".equalsIgnoreCase(status) || "Waiting".equalsIgnoreCase(status)) {
+                        filteredAppointments.add(appt);
+                    }
                 }
             } else {
-                if ("Completed".equalsIgnoreCase(appt.getStatus()) || "Cancelled".equalsIgnoreCase(appt.getStatus())) {
+                // Tab: Past / Done
+                if ("Done".equalsIgnoreCase(status) || "Completed".equalsIgnoreCase(status)) {
                     filteredAppointments.add(appt);
                 }
             }
@@ -176,7 +222,6 @@ public class AppointmentsFragment extends Fragment {
                 skeletonAppointments.setVisibility(View.GONE);
             }
             
-            // Show/Hide No Data Layout
             if (filteredAppointments.isEmpty()) {
                 noDataLayout.setVisibility(View.VISIBLE);
                 appointmentsRecyclerView.setVisibility(View.GONE);

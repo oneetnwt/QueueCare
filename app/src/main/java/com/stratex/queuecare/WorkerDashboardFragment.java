@@ -1,10 +1,14 @@
 package com.stratex.queuecare;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.util.Base64;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -22,22 +26,22 @@ import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 import com.stratex.queuecare.models.Appointment;
+import com.stratex.queuecare.models.User;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
-
-import com.facebook.shimmer.ShimmerFrameLayout;
-import com.stratex.queuecare.models.Appointment;
 
 public class WorkerDashboardFragment extends Fragment {
 
     private static final String TAG = "WorkerDashboard";
 
-    private TextView userNameText;
+    private TextView userNameText, welcomeText;
     private TextView remainingPatientsCount, completedPatientsCount;
     private RecyclerView queueRecyclerView;
     private View skeletonQueue;
+    private ImageView profileImage;
     private WorkerQueueAdapter adapter;
     private List<Appointment> queueList;
     
@@ -53,20 +57,38 @@ public class WorkerDashboardFragment extends Fragment {
         mAuth = FirebaseAuth.getInstance();
         mDatabase = FirebaseDatabase.getInstance().getReference();
         
-        FirebaseUser user = mAuth.getCurrentUser();
+        FirebaseUser firebaseUser = mAuth.getCurrentUser();
 
+        welcomeText = view.findViewById(R.id.welcomeText);
         userNameText = view.findViewById(R.id.userNameText);
         remainingPatientsCount = view.findViewById(R.id.remainingPatientsCount);
         completedPatientsCount = view.findViewById(R.id.completedPatientsCount);
         queueRecyclerView = view.findViewById(R.id.queueRecyclerView);
         skeletonQueue = view.findViewById(R.id.skeletonQueue);
+        profileImage = view.findViewById(R.id.profileImage);
         
-        if (user != null) {
-            String name = user.getDisplayName();
-            if (name != null && !name.isEmpty()) {
-                userNameText.setText(name);
-            }
+        setGreeting();
+
+        if (firebaseUser != null) {
+            fetchUserData(firebaseUser.getUid());
         }
+
+        profileImage.setOnClickListener(v -> {
+            View profileContainer = getActivity().findViewById(R.id.profile_container);
+            if (profileContainer != null) {
+                profileContainer.setVisibility(View.VISIBLE);
+                getParentFragmentManager().beginTransaction()
+                        .setCustomAnimations(
+                                R.anim.slide_in_right,
+                                0,
+                                0,
+                                R.anim.slide_out_right
+                        )
+                        .replace(R.id.profile_container, new ProfileFragment())
+                        .addToBackStack(null)
+                        .commit();
+            }
+        });
 
         setupRecyclerView();
         fetchAppointments();
@@ -74,20 +96,60 @@ public class WorkerDashboardFragment extends Fragment {
         return view;
     }
 
+    private void setGreeting() {
+        Calendar c = Calendar.getInstance();
+        int hour = c.get(Calendar.HOUR_OF_DAY);
+        String greeting;
+
+        if (hour >= 0 && hour < 12) {
+            greeting = "Good Morning,";
+        } else if (hour >= 12 && hour < 19) {
+            greeting = "Good Afternoon,";
+        } else {
+            greeting = "Good Evening,";
+        }
+        welcomeText.setText(greeting);
+    }
+
+    private void fetchUserData(String uid) {
+        mDatabase.child("users").child(uid).addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                if (!isAdded()) return;
+                User user = snapshot.getValue(User.class);
+                if (user != null) {
+                    userNameText.setText(user.getFirstName() + " " + user.getLastName());
+                    
+                    if (user.getProfilePictureUrl() != null && !user.getProfilePictureUrl().isEmpty()) {
+                        try {
+                            byte[] decodedString = Base64.decode(user.getProfilePictureUrl(), Base64.NO_WRAP);
+                            Bitmap decodedByte = BitmapFactory.decodeByteArray(decodedString, 0, decodedString.length);
+                            if (decodedByte != null) {
+                                profileImage.setImageBitmap(decodedByte);
+                                profileImage.setPadding(0, 0, 0, 0);
+                            }
+                        } catch (Exception e) {
+                            Log.e(TAG, "Error decoding profile picture", e);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Log.e(TAG, "Error fetching user data", error.toException());
+            }
+        });
+    }
+
     private void setupRecyclerView() {
         queueList = new ArrayList<>();
+        // Fixed: Click listener removed so status doesn't toggle when clicked
         adapter = new WorkerQueueAdapter(queueList, appointment -> {
-            // Optional: Handle item click to toggle status manually
-            toggleAppointmentStatus(appointment);
+            // Do nothing on click as requested
         });
         queueRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         queueRecyclerView.setAdapter(adapter);
-    }
-
-    private void toggleAppointmentStatus(Appointment appointment) {
-        String newStatus = "Waiting".equals(appointment.getStatus()) || "Upcoming".equals(appointment.getStatus()) ? "Done" : "Waiting";
-        mDatabase.child("appointments").child(appointment.getId()).child("status").setValue(newStatus)
-                .addOnSuccessListener(aVoid -> Toast.makeText(getContext(), "Status updated to " + newStatus, Toast.LENGTH_SHORT).show());
     }
 
     private void fetchAppointments() {
@@ -104,7 +166,6 @@ public class WorkerDashboardFragment extends Fragment {
                         appointment.setId(dataSnapshot.getKey());
                         queueList.add(appointment);
                         
-                        // Treat both "Waiting" and "Upcoming" as pending patients for the worker
                         if ("Waiting".equals(appointment.getStatus()) || "Upcoming".equals(appointment.getStatus())) {
                             waitingCount++;
                         } else if ("Done".equals(appointment.getStatus())) {
@@ -142,14 +203,9 @@ public class WorkerDashboardFragment extends Fragment {
         });
     }
 
-    /**
-     * Called from DashboardActivity when a QR code is scanned.
-     * Marks the specific appointment ID as "Done" in the database.
-     */
     public void handleScanResult(String contents) {
         if (contents == null || contents.isEmpty()) return;
 
-        // The scanned contents is the appointment ID
         mDatabase.child("appointments").child(contents).addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {

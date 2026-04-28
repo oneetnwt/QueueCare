@@ -76,7 +76,7 @@ public class MessagesFragment extends Fragment {
 
         if (user != null) {
             fetchUserData(user.getUid());
-            fetchMedicalStaff(); // Always fetch medical staff for the top list
+            fetchMedicalStaff(user.getUid()); // Pass current user ID to exclude
             
             // Fetch recent chats regardless of role
             setupRecentChats(user.getUid());
@@ -97,7 +97,7 @@ public class MessagesFragment extends Fragment {
         return view;
     }
 
-    private void fetchMedicalStaff() {
+    private void fetchMedicalStaff(String currentUserId) {
         mDatabase.child("users").addValueEventListener(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
@@ -105,6 +105,13 @@ public class MessagesFragment extends Fragment {
 
                 workersList.clear();
                 for (DataSnapshot postSnapshot : snapshot.getChildren()) {
+                    String workerUid = postSnapshot.getKey();
+                    
+                    // Skip if this is the current user
+                    if (workerUid != null && workerUid.equals(currentUserId)) {
+                        continue;
+                    }
+
                     String role = postSnapshot.child("role").getValue(String.class);
                     
                     if (role != null && (role.equalsIgnoreCase("medical_worker") || role.equalsIgnoreCase("health_worker"))) {
@@ -113,7 +120,7 @@ public class MessagesFragment extends Fragment {
                         String pPic = postSnapshot.child("profilePictureUrl").getValue(String.class);
                         
                         PatientChat worker = new PatientChat();
-                        worker.setOtherUserId(postSnapshot.getKey());
+                        worker.setOtherUserId(workerUid);
                         worker.setPatientName((fName != null ? fName : "") + " " + (lName != null ? lName : ""));
                         worker.setProfilePictureUrl(pPic);
                         workersList.add(worker);
