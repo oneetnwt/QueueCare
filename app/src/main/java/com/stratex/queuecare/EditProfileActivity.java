@@ -6,8 +6,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Base64;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -37,6 +39,7 @@ import java.util.Map;
 public class EditProfileActivity extends AppCompatActivity {
 
     private EditText firstNameInput, lastNameInput, phoneInput, philhealthInput;
+    private Spinner genderSpinner;
     private TextView saveBtn, changePhotoBtn;
     private ImageView backBtn, profileImage;
     private DatabaseReference mDatabase;
@@ -68,12 +71,15 @@ public class EditProfileActivity extends AppCompatActivity {
 
         firstNameInput = findViewById(R.id.firstNameInput);
         lastNameInput = findViewById(R.id.lastNameInput);
+        genderSpinner = findViewById(R.id.genderSpinner);
         phoneInput = findViewById(R.id.phoneInput);
         philhealthInput = findViewById(R.id.philhealthInput);
         saveBtn = findViewById(R.id.saveBtn);
         backBtn = findViewById(R.id.backBtn);
         profileImage = findViewById(R.id.profileImage);
         changePhotoBtn = findViewById(R.id.changePhotoBtn);
+
+        setupGenderSpinner();
 
         FirebaseUser user = mAuth.getCurrentUser();
         if (user != null) {
@@ -83,6 +89,13 @@ public class EditProfileActivity extends AppCompatActivity {
         backBtn.setOnClickListener(v -> finish());
         saveBtn.setOnClickListener(v -> saveChanges());
         changePhotoBtn.setOnClickListener(v -> startImagePicker());
+    }
+
+    private void setupGenderSpinner() {
+        String[] genders = {"Select Gender", "Male", "Female", "Other"};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, genders);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        genderSpinner.setAdapter(adapter);
     }
 
     private void startImagePicker() {
@@ -108,6 +121,10 @@ public class EditProfileActivity extends AppCompatActivity {
                     lastNameInput.setText(user.getLastName());
                     phoneInput.setText(user.getPhoneNumber());
                     philhealthInput.setText(user.getPhilhealthId());
+
+                    if (user.getGender() != null) {
+                        setSpinnerValue(genderSpinner, user.getGender());
+                    }
                     
                     if (user.getProfilePictureUrl() != null && !user.getProfilePictureUrl().isEmpty()) {
                         try {
@@ -129,17 +146,33 @@ public class EditProfileActivity extends AppCompatActivity {
         });
     }
 
+    private void setSpinnerValue(Spinner spinner, String value) {
+        ArrayAdapter adapter = (ArrayAdapter) spinner.getAdapter();
+        for (int i = 0; i < adapter.getCount(); i++) {
+            if (adapter.getItem(i).toString().equalsIgnoreCase(value)) {
+                spinner.setSelection(i);
+                break;
+            }
+        }
+    }
+
     private void saveChanges() {
         FirebaseUser user = mAuth.getCurrentUser();
         if (user == null) return;
 
         String firstName = firstNameInput.getText().toString().trim();
         String lastName = lastNameInput.getText().toString().trim();
+        String gender = genderSpinner.getSelectedItem().toString();
         String phone = phoneInput.getText().toString().trim();
         String philhealth = philhealthInput.getText().toString().trim();
 
         if (TextUtils.isEmpty(firstName) || TextUtils.isEmpty(lastName) || TextUtils.isEmpty(phone)) {
             Toast.makeText(this, "Please fill all required fields", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (gender.equals("Select Gender")) {
+            Toast.makeText(this, "Please select your gender", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -154,9 +187,9 @@ public class EditProfileActivity extends AppCompatActivity {
 
         if (imageUri != null) {
             String base64Image = encodeImageToBase64(imageUri);
-            saveDataToDatabase(user.getUid(), firstName, lastName, phone, philhealth, base64Image);
+            saveDataToDatabase(user.getUid(), firstName, lastName, gender, phone, philhealth, base64Image);
         } else {
-            saveDataToDatabase(user.getUid(), firstName, lastName, phone, philhealth, null);
+            saveDataToDatabase(user.getUid(), firstName, lastName, gender, phone, philhealth, null);
         }
     }
 
@@ -173,10 +206,11 @@ public class EditProfileActivity extends AppCompatActivity {
         }
     }
 
-    private void saveDataToDatabase(String uid, String firstName, String lastName, String phone, String philhealth, String base64Image) {
+    private void saveDataToDatabase(String uid, String firstName, String lastName, String gender, String phone, String philhealth, String base64Image) {
         Map<String, Object> updates = new HashMap<>();
         updates.put("firstName", firstName);
         updates.put("lastName", lastName);
+        updates.put("gender", gender);
         updates.put("phoneNumber", phone);
         updates.put("philhealthId", philhealth);
         if (base64Image != null) {

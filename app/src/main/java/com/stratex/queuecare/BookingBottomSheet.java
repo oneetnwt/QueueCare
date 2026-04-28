@@ -1,6 +1,7 @@
 package com.stratex.queuecare;
 
 import android.app.DatePickerDialog;
+import android.app.Dialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -9,12 +10,15 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Spinner;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.gms.auth.api.signin.GoogleSignIn;
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
@@ -51,6 +55,22 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
         return R.style.BottomSheetDialogTheme;
     }
 
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        BottomSheetDialog dialog = (BottomSheetDialog) super.onCreateDialog(savedInstanceState);
+        dialog.setOnShowListener(dialogInterface -> {
+            BottomSheetDialog d = (BottomSheetDialog) dialogInterface;
+            FrameLayout bottomSheet = d.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (bottomSheet != null) {
+                BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
+                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+                behavior.setSkipCollapsed(true);
+            }
+        });
+        return dialog;
+    }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
@@ -71,12 +91,17 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
         notesInput = view.findViewById(R.id.notesInput);
         confirmBtn = view.findViewById(R.id.confirmBookingBtn);
 
+        // Initial state for spinner
+        String[] initial = {"Select a date first"};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, initial);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        serviceSpinner.setAdapter(adapter);
+        serviceSpinner.setEnabled(false);
+
         setupDatePicker();
         setupTimePicker();
 
-        confirmBtn.setOnClickListener(v -> {
-            saveBooking();
-        });
+        confirmBtn.setOnClickListener(v -> saveBooking());
     }
 
     private void saveBooking() {
@@ -91,8 +116,8 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
         String time = timeInput.getText().toString();
         String notes = notesInput.getText().toString();
         
-        if (date.isEmpty() || time.isEmpty() || service.isEmpty()) {
-            Toast.makeText(getContext(), "Please fill in all details", Toast.LENGTH_SHORT).show();
+        if (date.isEmpty() || time.isEmpty() || service.equals("Select a date first") || service.isEmpty()) {
+            Toast.makeText(getContext(), "Please select a valid date and time", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -134,10 +159,7 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
 
     private void addEventToGoogleCalendar(String service, Calendar calendar, String notes) {
         GoogleSignInAccount account = GoogleSignIn.getLastSignedInAccount(requireContext());
-        if (account == null) {
-            Log.d("GoogleCalendar", "No Google account found for calendar sync");
-            return;
-        }
+        if (account == null) return;
 
         new Thread(() -> {
             try {
@@ -146,42 +168,25 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
                 credential.setSelectedAccount(account.getAccount());
 
                 com.google.api.services.calendar.Calendar serviceClient = new com.google.api.services.calendar.Calendar.Builder(
-                        new NetHttpTransport(),
-                        new GsonFactory(),
-                        credential)
+                        new NetHttpTransport(), new GsonFactory(), credential)
                         .setApplicationName("QueueCare")
                         .build();
 
                 Event event = new Event()
-                        .setSummary("QueueCare Appointment: " + service)
-                        .setDescription(notes.isEmpty() ? "No notes provided" : notes)
+                        .setSummary("QueueCare: " + service)
+                        .setDescription(notes)
                         .setLocation("QueueCare Medical Clinic");
 
-                String timeZone = java.util.TimeZone.getDefault().getID();
                 DateTime startDateTime = new DateTime(calendar.getTime());
-                EventDateTime start = new EventDateTime()
-                        .setDateTime(startDateTime)
-                        .setTimeZone(timeZone);
-                event.setStart(start);
+                event.setStart(new EventDateTime().setDateTime(startDateTime).setTimeZone(java.util.TimeZone.getDefault().getID()));
 
-                // Add 30 minutes for duration
                 Calendar endCalendar = (Calendar) calendar.clone();
                 endCalendar.add(Calendar.MINUTE, 30);
-                DateTime endDateTime = new DateTime(endCalendar.getTime());
-                EventDateTime end = new EventDateTime()
-                        .setDateTime(endDateTime)
-                        .setTimeZone(timeZone);
-                event.setEnd(end);
+                event.setEnd(new EventDateTime().setDateTime(new DateTime(endCalendar.getTime())).setTimeZone(java.util.TimeZone.getDefault().getID()));
 
                 serviceClient.events().insert("primary", event).execute();
-                
-                if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> 
-                        Toast.makeText(getContext(), "Added to Google Calendar", Toast.LENGTH_SHORT).show()
-                    );
-                }
             } catch (Exception e) {
-                Log.e("GoogleCalendar", "Error adding event", e);
+                Log.e("GoogleCalendar", "Error", e);
             }
         }).start();
     }
@@ -189,53 +194,50 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
     private void updateServiceSpinner(int dayOfWeek) {
         String service;
         switch (dayOfWeek) {
-            case Calendar.MONDAY: service = "Consultation"; break;
+            case Calendar.MONDAY:
+            case Calendar.THURSDAY: service = "Consultation"; break;
             case Calendar.TUESDAY: service = "Prenatal"; break;
             case Calendar.WEDNESDAY: service = "Immunization"; break;
-            case Calendar.THURSDAY: service = "Consultation"; break;
+            case Calendar.THURSDAY + 10: // This case is just for structure; handled by default if closed
             case Calendar.FRIDAY: service = "Family Health Services"; break;
             default: service = ""; break;
         }
 
         if (service.isEmpty()) {
-            serviceSpinner.setAdapter(null);
-            Toast.makeText(getContext(), "Clinic is closed on the selected day", Toast.LENGTH_SHORT).show();
+            String[] closed = {"Clinic Closed"};
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, closed);
+            serviceSpinner.setAdapter(adapter);
+            serviceSpinner.setEnabled(false);
+            Toast.makeText(getContext(), "Clinic is closed on weekends", Toast.LENGTH_SHORT).show();
         } else {
             String[] services = {service};
             ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, services);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             serviceSpinner.setAdapter(adapter);
+            serviceSpinner.setEnabled(false); // Locked to the scheduled service
         }
     }
 
     private void setupDatePicker() {
         dateInput.setOnClickListener(v -> {
             final Calendar c = Calendar.getInstance();
-            int year = c.get(Calendar.YEAR);
-            int month = c.get(Calendar.MONTH);
-            int day = c.get(Calendar.DAY_OF_MONTH);
-
             DatePickerDialog datePickerDialog = new DatePickerDialog(requireContext(),
-                    (view, year1, monthOfYear, dayOfMonth) -> {
+                    (view, year, month, dayOfMonth) -> {
                         Calendar tempCal = Calendar.getInstance();
-                        tempCal.set(year1, monthOfYear, dayOfMonth);
+                        tempCal.set(year, month, dayOfMonth);
                         int dayOfWeek = tempCal.get(Calendar.DAY_OF_WEEK);
 
                         if (dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY) {
-                            Toast.makeText(getContext(), "Please select a weekday (Monday-Friday)", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(getContext(), "Please select a weekday (Mon-Fri)", Toast.LENGTH_SHORT).show();
                             return;
                         }
 
-                        selectedCalendar.set(Calendar.YEAR, year1);
-                        selectedCalendar.set(Calendar.MONTH, monthOfYear);
-                        selectedCalendar.set(Calendar.DAY_OF_MONTH, dayOfMonth);
-                        
+                        selectedCalendar.set(year, month, dayOfMonth);
                         String[] months = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
-                        dateInput.setText(String.format(Locale.getDefault(), "%02d %s", dayOfMonth, months[monthOfYear]));
+                        dateInput.setText(String.format(Locale.getDefault(), "%02d %s", dayOfMonth, months[month]));
                         timeInput.setText(""); 
-                        
                         updateServiceSpinner(dayOfWeek);
-                    }, year, month, day);
+                    }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
             
             datePickerDialog.getDatePicker().setMinDate(System.currentTimeMillis() - 1000);
             datePickerDialog.show();
@@ -250,33 +252,20 @@ public class BookingBottomSheet extends BottomSheetDialogFragment {
             }
 
             final Calendar c = Calendar.getInstance();
-            int hour = c.get(Calendar.HOUR_OF_DAY);
-            int minute = c.get(Calendar.MINUTE);
-
             TimePickerDialog timePickerDialog = new TimePickerDialog(requireContext(),
-                    (view, hourOfDay, minute1) -> {
+                    (view, hourOfDay, minute) -> {
                         if (hourOfDay < 8 || hourOfDay >= 17) {
-                            Toast.makeText(getContext(), "Please select a time between 8:00 AM and 5:00 PM", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-
-                        Calendar tempSelected = (Calendar) selectedCalendar.clone();
-                        tempSelected.set(Calendar.HOUR_OF_DAY, hourOfDay);
-                        tempSelected.set(Calendar.MINUTE, minute1);
-                        tempSelected.set(Calendar.SECOND, 0);
-
-                        if (tempSelected.before(Calendar.getInstance())) {
-                            Toast.makeText(getContext(), "You cannot select a time in the past", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(getContext(), "Clinic hours: 8:00 AM - 5:00 PM", Toast.LENGTH_SHORT).show();
                             return;
                         }
 
                         selectedCalendar.set(Calendar.HOUR_OF_DAY, hourOfDay);
-                        selectedCalendar.set(Calendar.MINUTE, minute1);
+                        selectedCalendar.set(Calendar.MINUTE, minute);
 
                         String ampm = (hourOfDay >= 12) ? "PM" : "AM";
                         int displayHour = (hourOfDay > 12) ? hourOfDay - 12 : (hourOfDay == 0 ? 12 : hourOfDay);
-                        timeInput.setText(String.format(Locale.getDefault(), "%02d:%02d %s", displayHour, minute1, ampm));
-                    }, hour, minute, false);
+                        timeInput.setText(String.format(Locale.getDefault(), "%02d:%02d %s", displayHour, minute, ampm));
+                    }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), false);
             timePickerDialog.show();
         });
     }

@@ -2,6 +2,7 @@ package com.stratex.queuecare;
 
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -9,6 +10,7 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -16,29 +18,26 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.imageview.ShapeableImageView;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.database.ChildEventListener;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
+import com.stratex.queuecare.models.User;
 
-import com.google.firebase.database.ChildEventListener;
-import androidx.annotation.Nullable;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import android.view.View;
-
-import com.bumptech.glide.Glide;
-import com.google.android.material.imageview.ShapeableImageView;
-import com.stratex.queuecare.models.User;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.util.Base64;
 
 public class ChatActivity extends AppCompatActivity {
 
@@ -65,12 +64,19 @@ public class ChatActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_chat);
 
+        // Improved Safe Area and Keyboard handling for Edge-to-Edge
         View mainView = findViewById(R.id.main);
         if (mainView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(mainView, (v, insets) -> {
                 Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-                return insets;
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                
+                // Consolidate safe area handling:
+                // bars.top handles the status bar (top safe area)
+                // Math.max(bars.bottom, ime.bottom) handles the navigation bar and the keyboard
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, Math.max(systemBars.bottom, ime.bottom));
+                
+                return WindowInsetsCompat.CONSUMED;
             });
         }
 
@@ -114,7 +120,7 @@ public class ChatActivity extends AppCompatActivity {
         chatRecyclerView.setLayoutManager(layoutManager);
         chatRecyclerView.setAdapter(chatAdapter);
 
-        // Scroll to bottom when keyboard appears
+        // Scroll to bottom when keyboard appears or layout changes
         chatRecyclerView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (bottom < oldBottom) {
                 chatRecyclerView.postDelayed(() -> {
@@ -140,20 +146,17 @@ public class ChatActivity extends AppCompatActivity {
                 if (user != null) {
                     chatNameText.setText(user.getFirstName() + " " + user.getLastName());
                     
-                    // Check for profilePicture or profilePictureUrl
                     String imageUrl = user.getProfilePictureUrl();
                     if (imageUrl == null || imageUrl.isEmpty()) {
                         imageUrl = snapshot.child("profilePicture").getValue(String.class);
                     }
 
                     if (imageUrl != null && !imageUrl.isEmpty()) {
-                        // Try decoding as Base64 first (like PatientChatAdapter)
                         try {
                             byte[] decodedString = Base64.decode(imageUrl, Base64.NO_WRAP);
                             Bitmap decodedByte = BitmapFactory.decodeByteArray(decodedString, 0, decodedString.length);
                             if (decodedByte != null) {
                                 chatProfileImage.setImageBitmap(decodedByte);
-                                chatProfileImage.setPadding(0, 0, 0, 0);
                             } else {
                                 loadWithGlide(imageUrl);
                             }
@@ -164,8 +167,6 @@ public class ChatActivity extends AppCompatActivity {
                         chatProfileImage.setImageResource(R.drawable.ic_profile);
                     }
 
-                    // For status, usually we have a separate node or field. 
-                    // Assuming 'status' field exists in DB for this demo.
                     String status = snapshot.child("status").getValue(String.class);
                     if ("online".equalsIgnoreCase(status)) {
                         chatStatusText.setText("Online");
@@ -202,19 +203,44 @@ public class ChatActivity extends AppCompatActivity {
                     public void onChildAdded(@NonNull DataSnapshot snapshot, @Nullable String previousChildName) {
                         ChatMessage message = snapshot.getValue(ChatMessage.class);
                         if (message != null) {
-                            messageList.add(message);
-                            int position = messageList.size() - 1;
-                            chatAdapter.notifyItemInserted(position);
+                            message.setId(snapshot.getKey());
                             
-                            // Smooth scroll to new message
-                            chatRecyclerView.post(() -> {
-                                chatRecyclerView.smoothScrollToPosition(position);
-                            });
+                            // Prevent duplicates
+                            boolean exists = false;
+                            for (ChatMessage m : messageList) {
+                                if (snapshot.getKey().equals(m.getId())) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            
+                            if (!exists) {
+                                messageList.add(message);
+                                int position = messageList.size() - 1;
+                                chatAdapter.notifyItemInserted(position);
+                                
+                                chatRecyclerView.post(() -> {
+                                    chatRecyclerView.scrollToPosition(position);
+                                });
+                            }
                         }
                     }
 
                     @Override
-                    public void onChildChanged(@NonNull DataSnapshot snapshot, @Nullable String previousChildName) {}
+                    public void onChildChanged(@NonNull DataSnapshot snapshot, @Nullable String previousChildName) {
+                        ChatMessage updatedMessage = snapshot.getValue(ChatMessage.class);
+                        if (updatedMessage != null) {
+                            String msgId = snapshot.getKey();
+                            for (int i = 0; i < messageList.size(); i++) {
+                                if (msgId.equals(messageList.get(i).getId())) {
+                                    messageList.set(i, updatedMessage);
+                                    messageList.get(i).setId(msgId);
+                                    chatAdapter.notifyItemChanged(i);
+                                    break;
+                                }
+                            }
+                        }
+                    }
 
                     @Override
                     public void onChildRemoved(@NonNull DataSnapshot snapshot) {}
@@ -234,19 +260,23 @@ public class ChatActivity extends AppCompatActivity {
         if (text.isEmpty()) return;
 
         long timestamp = System.currentTimeMillis();
+        // Optimistic UI: Use STATUS_SENT immediately to avoid "sticky loader" bug
+        // The message will be updated if needed via onChildChanged
         ChatMessage message = new ChatMessage(text, currentUserId, timestamp);
+        message.setStatus(ChatMessage.STATUS_SENT);
 
-        // Save message to chat room
-        mDatabase.child("chats").child(chatRoomId).child("messages").push().setValue(message)
+        messageInput.setText(""); // Clear input early for better UX
+
+        DatabaseReference newMsgRef = mDatabase.child("chats").child(chatRoomId).child("messages").push();
+        newMsgRef.setValue(message)
                 .addOnSuccessListener(aVoid -> {
-                    messageInput.setText("");
                     updateChatMetadata(text, timestamp);
                 })
                 .addOnFailureListener(e -> {
                     Toast.makeText(ChatActivity.this, "Failed to send message", Toast.LENGTH_SHORT).show();
                 });
 
-        // Animation
+        // Small tap animation
         sendBtn.animate().scaleX(1.2f).scaleY(1.2f).setDuration(100).withEndAction(() -> {
             sendBtn.animate().scaleX(1.0f).scaleY(1.0f).setDuration(100).start();
         }).start();
@@ -255,7 +285,7 @@ public class ChatActivity extends AppCompatActivity {
     private void updateChatMetadata(String lastMsg, long timestamp) {
         Map<String, Object> update = new HashMap<>();
         update.put("lastMessage", lastMsg);
-        update.put("lastMessageTime", String.valueOf(timestamp)); // You might want to format this
+        update.put("lastMessageTime", String.valueOf(timestamp));
         update.put("user1", currentUserId);
         update.put("user2", otherUserId);
 

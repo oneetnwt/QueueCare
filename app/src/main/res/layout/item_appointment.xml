@@ -13,20 +13,21 @@
         android:id="@+id/shimmerView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:shimmer_auto_start="true">
+        app:shimmer_auto_start="false">
 
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="16dp">
 
-            <!-- Skeleton Views (visible during loading) -->
+            <!-- Skeleton Views (hidden by default) -->
             <View
                 android:id="@+id/skeletonDateBox"
                 android:layout_width="70dp"
                 android:layout_height="70dp"
                 android:background="@drawable/edittext_rounded"
                 android:backgroundTint="@color/gray_light"
+                android:visibility="gone"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
@@ -37,6 +38,7 @@
                 android:layout_height="16dp"
                 android:layout_marginStart="16dp"
                 android:background="@color/gray_light"
+                android:visibility="gone"
                 app:layout_constraintStart_toEndOf="@id/skeletonDateBox"
                 app:layout_constraintTop_toTopOf="parent" />
 
@@ -46,10 +48,11 @@
                 android:layout_height="12dp"
                 android:layout_marginTop="8dp"
                 android:background="@color/gray_light"
+                android:visibility="gone"
                 app:layout_constraintStart_toStartOf="@id/skeletonName"
                 app:layout_constraintTop_toBottomOf="@id/skeletonName" />
 
-            <!-- Actual Content (hidden during loading) -->
+            <!-- Actual Content (visible) -->
             <LinearLayout
                 android:id="@+id/dateBox"
                 android:layout_width="70dp"
@@ -59,10 +62,21 @@
                 android:gravity="center"
                 android:orientation="vertical"
                 android:padding="4dp"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:id="@+id/appointmentDayName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/poppins_medium"
+                    android:textAllCaps="true"
+                    android:textColor="@color/primary_orange"
+                    android:textSize="10sp"
+                    android:includeFontPadding="false"
+                    tools:text="MON" />
 
                 <TextView
                     android:id="@+id/appointmentDay"
@@ -70,7 +84,8 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/poppins_bold"
                     android:textColor="@color/primary_orange"
-                    android:textSize="20sp"
+                    android:textSize="18sp"
+                    android:layout_marginTop="-2dp"
                     android:includeFontPadding="false"
                     tools:text="22" />
 
@@ -81,7 +96,8 @@
                     android:fontFamily="@font/poppins_medium"
                     android:textAllCaps="true"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="10sp"
+                    android:layout_marginTop="-2dp"
                     android:includeFontPadding="false"
                     tools:text="Apr" />
             </LinearLayout>
@@ -95,7 +111,7 @@
                 android:fontFamily="@font/poppins_bold"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintEnd_toStartOf="@+id/appointmentStatus"
                 app:layout_constraintStart_toEndOf="@id/dateBox"
                 app:layout_constraintTop_toTopOf="parent"
@@ -108,7 +124,7 @@
                 android:fontFamily="@font/poppins_regular"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintEnd_toEndOf="@+id/patientName"
                 app:layout_constraintStart_toStartOf="@+id/patientName"
                 app:layout_constraintTop_toBottomOf="@+id/patientName"
@@ -121,7 +137,7 @@
                 android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintEnd_toEndOf="@+id/serviceName"
                 app:layout_constraintStart_toStartOf="@+id/serviceName"
                 app:layout_constraintTop_toBottomOf="@+id/serviceName">
@@ -154,7 +170,7 @@
                 android:paddingVertical="4dp"
                 android:textColor="@color/primary_orange"
                 android:textSize="10sp"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
                 tools:text="Upcoming" />
@@ -165,7 +181,7 @@
                 android:layout_height="20dp"
                 android:src="@drawable/ic_backline_arrow_back_24"
                 android:rotation="180"
-                android:visibility="gone"
+                android:visibility="visible"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:tint="@color/gray_light" />

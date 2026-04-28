@@ -146,7 +146,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="@font/poppins_bold"
-                            android:text="12"
+                            android:text="0"
                             android:textColor="@color/primary_orange"
                             android:textSize="18sp" />
                         <TextView
@@ -170,43 +170,12 @@
                         android:layout_weight="1"
                         android:gravity="center"
                         android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/statPrescriptions"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/poppins_bold"
-                            android:text="5"
-                            android:textColor="@color/secondary_blue"
-                            android:textSize="18sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/poppins_medium"
-                            android:text="Presc."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="1dp"
-                        android:layout_height="30dp"
-                        android:layout_gravity="center_vertical"
-                        android:background="@color/gray_light" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
                         <TextView
                             android:id="@+id/statGender"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="@font/poppins_bold"
-                            android:text="Male"
+                            android:text="N/A"
                             android:textColor="#4CAF50"
                             android:textSize="16sp" />
                         <TextView
@@ -268,6 +237,52 @@
                             android:layout_weight="1"
                             android:fontFamily="@font/poppins_medium"
                             android:text="Personal Information"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:rotation="180"
+                            android:src="@drawable/ic_backline_arrow_back_24"
+                            app:tint="@color/gray_light" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/announcementDivider"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="20dp"
+                        android:background="#08000000"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/manageAnnouncementsBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="64dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="20dp"
+                        android:visibility="gone">
+                        <View
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="@drawable/edittext_rounded"
+                            android:backgroundTint="#102196F3" />
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginStart="-29dp"
+                            android:src="@drawable/ic_messages"
+                            app:tint="@color/secondary_blue" />
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="24dp"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/poppins_medium"
+                            android:text="Manage Announcements"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp" />
                         <ImageView

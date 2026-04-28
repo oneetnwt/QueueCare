@@ -23,8 +23,14 @@ import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.stratex.queuecare.models.Appointment;
+import com.facebook.shimmer.ShimmerFrameLayout;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.ViewHolder> {
 
@@ -44,18 +50,38 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         Appointment appointment = appointmentList.get(position);
-        holder.serviceName.setText(appointment.getServiceName());
         
-        // Split date (e.g., "22 April" -> "22", "April")
+        // Hide skeleton and show actual content immediately
+        holder.showActualContent();
+
+        holder.serviceName.setText(appointment.getServiceName());
+        holder.patientName.setText(appointment.getPatientName() != null ? appointment.getPatientName() : "Patient");
+        
+        // Handle Date and Day of Week
         String dateStr = appointment.getDate();
         if (dateStr != null) {
             String[] dateParts = dateStr.split(" ");
             if (dateParts.length >= 2) {
                 holder.appointmentDay.setText(dateParts[0]);
                 holder.appointmentMonth.setText(dateParts[1].substring(0, Math.min(3, dateParts[1].length())));
+                
+                // Set Day of Week (MON, TUE, etc.)
+                try {
+                    SimpleDateFormat sdf = new SimpleDateFormat("dd MMMM", Locale.getDefault());
+                    Date date = sdf.parse(dateStr);
+                    if (date != null) {
+                        Calendar cal = Calendar.getInstance();
+                        cal.setTime(date);
+                        SimpleDateFormat daySdf = new SimpleDateFormat("EEE", Locale.getDefault());
+                        holder.appointmentDayName.setText(daySdf.format(date).toUpperCase());
+                    }
+                } catch (ParseException e) {
+                    holder.appointmentDayName.setText("");
+                }
             } else {
-                holder.appointmentDay.setText("--");
-                holder.appointmentMonth.setText("---");
+                holder.appointmentDay.setText(dateStr);
+                holder.appointmentMonth.setText("");
+                holder.appointmentDayName.setText("");
             }
         }
         
@@ -63,7 +89,7 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
         holder.appointmentStatus.setText(appointment.getStatus());
 
         // Visual feedback for completed appointments
-        if ("Done".equalsIgnoreCase(appointment.getStatus())) {
+        if ("Done".equalsIgnoreCase(appointment.getStatus()) || "Completed".equalsIgnoreCase(appointment.getStatus())) {
             holder.appointmentStatus.setTextColor(Color.parseColor("#27AE60")); // success_green
             holder.itemView.setAlpha(0.6f);
         } else {
@@ -72,7 +98,7 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
         }
 
         holder.itemView.setOnClickListener(v -> {
-            if ("Done".equalsIgnoreCase(appointment.getStatus())) {
+            if ("Done".equalsIgnoreCase(appointment.getStatus()) || "Completed".equalsIgnoreCase(appointment.getStatus())) {
                 Toast.makeText(v.getContext(), "Your appointment has been completed.", Toast.LENGTH_SHORT).show();
             } else {
                 showQRCodeDialog(v.getContext(), appointment);
@@ -99,28 +125,29 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
         builder.setPositiveButton("Close", null);
         AlertDialog dialog = builder.create();
         
-        // Listen for status change while the dialog is open
-        DatabaseReference statusRef = FirebaseDatabase.getInstance().getReference("appointments")
-                .child(appointment.getId()).child("status");
-        
-        ValueEventListener statusListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                String status = snapshot.getValue(String.class);
-                if ("Done".equalsIgnoreCase(status)) {
-                    if (dialog.isShowing()) {
-                        dialog.dismiss();
-                        Toast.makeText(context, "Appointment Completed Successfully!", Toast.LENGTH_LONG).show();
+        if (appointment.getId() != null) {
+            DatabaseReference statusRef = FirebaseDatabase.getInstance().getReference("appointments")
+                    .child(appointment.getId()).child("status");
+            
+            ValueEventListener statusListener = new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    String status = snapshot.getValue(String.class);
+                    if ("Done".equalsIgnoreCase(status) || "Completed".equalsIgnoreCase(status)) {
+                        if (dialog.isShowing()) {
+                            dialog.dismiss();
+                            Toast.makeText(context, "Appointment Completed Successfully!", Toast.LENGTH_LONG).show();
+                        }
                     }
                 }
-            }
 
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {}
-        };
-        
-        statusRef.addValueEventListener(statusListener);
-        dialog.setOnDismissListener(d -> statusRef.removeEventListener(statusListener));
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {}
+            };
+            
+            statusRef.addValueEventListener(statusListener);
+            dialog.setOnDismissListener(d -> statusRef.removeEventListener(statusListener));
+        }
         
         dialog.show();
     }
@@ -151,15 +178,51 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView serviceName, appointmentDay, appointmentMonth, appointmentTime, appointmentStatus;
+        TextView patientName, serviceName, appointmentDay, appointmentMonth, appointmentDayName, appointmentTime, appointmentStatus;
+        View dateBox, timeLayout, arrowIcon;
+        View skeletonDateBox, skeletonName, skeletonService;
+        ShimmerFrameLayout shimmerView;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
+            shimmerView = itemView.findViewById(R.id.shimmerView);
+            
+            // Actual Content
+            dateBox = itemView.findViewById(R.id.dateBox);
+            patientName = itemView.findViewById(R.id.patientName);
             serviceName = itemView.findViewById(R.id.serviceName);
             appointmentDay = itemView.findViewById(R.id.appointmentDay);
             appointmentMonth = itemView.findViewById(R.id.appointmentMonth);
+            appointmentDayName = itemView.findViewById(R.id.appointmentDayName);
             appointmentTime = itemView.findViewById(R.id.appointmentTime);
             appointmentStatus = itemView.findViewById(R.id.appointmentStatus);
+            timeLayout = itemView.findViewById(R.id.timeLayout);
+            arrowIcon = itemView.findViewById(R.id.arrowIcon);
+
+            // Skeletons
+            skeletonDateBox = itemView.findViewById(R.id.skeletonDateBox);
+            skeletonName = itemView.findViewById(R.id.skeletonName);
+            skeletonService = itemView.findViewById(R.id.skeletonService);
+        }
+
+        void showActualContent() {
+            if (shimmerView != null) {
+                shimmerView.stopShimmer();
+                shimmerView.setShimmer(null);
+            }
+            
+            // Hide skeletons
+            if (skeletonDateBox != null) skeletonDateBox.setVisibility(View.GONE);
+            if (skeletonName != null) skeletonName.setVisibility(View.GONE);
+            if (skeletonService != null) skeletonService.setVisibility(View.GONE);
+            
+            // Show content
+            if (dateBox != null) dateBox.setVisibility(View.VISIBLE);
+            if (patientName != null) patientName.setVisibility(View.VISIBLE);
+            if (serviceName != null) serviceName.setVisibility(View.VISIBLE);
+            if (timeLayout != null) timeLayout.setVisibility(View.VISIBLE);
+            if (appointmentStatus != null) appointmentStatus.setVisibility(View.VISIBLE);
+            if (arrowIcon != null) arrowIcon.setVisibility(View.VISIBLE);
         }
     }
 }

@@ -3,6 +3,8 @@ package com.stratex.queuecare;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -49,10 +51,27 @@ public class AppointmentsFragment extends Fragment {
     private int currentTab = 0; // 0 for Upcoming, 1 for Past/Done
     private boolean isDataLoaded = false;
     private String userRole = User.ROLE_USER;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable loadTimeout = () -> {
+        if (!isDataLoaded) {
+            Log.w(TAG, "Appointments load timeout; showing empty state.");
+            isDataLoaded = true;
+            if (skeletonAppointments != null) {
+                skeletonAppointments.setVisibility(View.GONE);
+            }
+            if (noDataLayout != null) {
+                noDataLayout.setVisibility(View.VISIBLE);
+            }
+            if (appointmentsRecyclerView != null) {
+                appointmentsRecyclerView.setVisibility(View.GONE);
+            }
+        }
+    };
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+            @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_appointments, container, false);
 
         mAuth = FirebaseAuth.getInstance();
@@ -85,8 +104,7 @@ public class AppointmentsFragment extends Fragment {
                                 R.anim.slide_in_right,
                                 0,
                                 0,
-                                R.anim.slide_out_right
-                        )
+                                R.anim.slide_out_right)
                         .replace(R.id.profile_container, new ProfileFragment())
                         .addToBackStack(null)
                         .commit();
@@ -101,11 +119,15 @@ public class AppointmentsFragment extends Fragment {
             }
 
             @Override
-            public void onTabUnselected(TabLayout.Tab tab) {}
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
 
             @Override
-            public void onTabReselected(TabLayout.Tab tab) {}
+            public void onTabReselected(TabLayout.Tab tab) {
+            }
         });
+
+        mainHandler.postDelayed(loadTimeout, 6000);
 
         return view;
     }
@@ -154,7 +176,8 @@ public class AppointmentsFragment extends Fragment {
             }
 
             @Override
-            public void onCancelled(@NonNull DatabaseError error) {}
+            public void onCancelled(@NonNull DatabaseError error) {
+            }
         });
     }
 
@@ -162,13 +185,15 @@ public class AppointmentsFragment extends Fragment {
         mDatabase.child("appointments").addValueEventListener(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
+                mainHandler.removeCallbacks(loadTimeout);
                 allAppointments.clear();
                 for (DataSnapshot postSnapshot : snapshot.getChildren()) {
                     Appointment appointment = postSnapshot.getValue(Appointment.class);
                     if (appointment != null) {
                         appointment.setId(postSnapshot.getKey());
-                        
-                        if (User.ROLE_MEDICAL_WORKER.equalsIgnoreCase(userRole) || "health_worker".equalsIgnoreCase(userRole)) {
+
+                        if (User.ROLE_MEDICAL_WORKER.equalsIgnoreCase(userRole)
+                                || "health_worker".equalsIgnoreCase(userRole)) {
                             // Worker sees all appointments for the clinic
                             allAppointments.add(appointment);
                         } else {
@@ -181,19 +206,27 @@ public class AppointmentsFragment extends Fragment {
                     }
                 }
                 isDataLoaded = true;
+                if (skeletonAppointments != null) {
+                    skeletonAppointments.setVisibility(View.GONE);
+                }
                 filterAppointments();
             }
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
+                mainHandler.removeCallbacks(loadTimeout);
                 isDataLoaded = true;
+                if (skeletonAppointments != null) {
+                    skeletonAppointments.setVisibility(View.GONE);
+                }
                 filterAppointments();
             }
         });
     }
 
     private void filterAppointments() {
-        if (!isAdded()) return;
+        if (appointmentsRecyclerView == null || noDataLayout == null)
+            return;
 
         filteredAppointments.clear();
         for (Appointment appt : allAppointments) {
@@ -216,12 +249,12 @@ public class AppointmentsFragment extends Fragment {
                 }
             }
         }
-        
+
         if (isDataLoaded) {
             if (skeletonAppointments != null) {
                 skeletonAppointments.setVisibility(View.GONE);
             }
-            
+
             if (filteredAppointments.isEmpty()) {
                 noDataLayout.setVisibility(View.VISIBLE);
                 appointmentsRecyclerView.setVisibility(View.GONE);
@@ -232,5 +265,11 @@ public class AppointmentsFragment extends Fragment {
         }
 
         adapter.notifyDataSetChanged();
+    }
+
+    @Override
+    public void onDestroyView() {
+        mainHandler.removeCallbacks(loadTimeout);
+        super.onDestroyView();
     }
 }

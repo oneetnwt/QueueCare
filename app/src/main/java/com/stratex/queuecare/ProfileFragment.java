@@ -29,11 +29,12 @@ import com.stratex.queuecare.models.User;
 
 public class ProfileFragment extends Fragment {
 
-    private TextView profileName, profileEmail, statVisits, statPrescriptions, statGender;
+    private TextView profileName, profileEmail, statVisits, statGender;
     private ImageView profileImage;
     private FirebaseAuth mAuth;
     private DatabaseReference mDatabase;
-    private LinearLayout accountSettingsBtn, logoutBtn;
+    private LinearLayout accountSettingsBtn, logoutBtn, manageAnnouncementsBtn;
+    private View announcementDivider;
 
     @Nullable
     @Override
@@ -48,11 +49,12 @@ public class ProfileFragment extends Fragment {
         profileEmail = view.findViewById(R.id.profileEmail);
         profileImage = view.findViewById(R.id.profileImage);
         statVisits = view.findViewById(R.id.statVisits);
-        statPrescriptions = view.findViewById(R.id.statPrescriptions);
         statGender = view.findViewById(R.id.statGender);
 
         accountSettingsBtn = view.findViewById(R.id.accountSettingsBtn);
         logoutBtn = view.findViewById(R.id.logoutBtn);
+        manageAnnouncementsBtn = view.findViewById(R.id.manageAnnouncementsBtn);
+        announcementDivider = view.findViewById(R.id.announcementDivider);
 
         if (user != null) {
             profileEmail.setText(user.getEmail());
@@ -76,6 +78,14 @@ public class ProfileFragment extends Fragment {
             startActivity(intent);
         });
 
+        manageAnnouncementsBtn.setOnClickListener(v -> {
+            getParentFragmentManager().beginTransaction()
+                    .setCustomAnimations(R.anim.slide_in_right, R.anim.fade_out, R.anim.fade_in, R.anim.slide_out_right)
+                    .replace(getId(), new WorkerAnnouncementsFragment())
+                    .addToBackStack(null)
+                    .commit();
+        });
+
         logoutBtn.setOnClickListener(v -> {
             mAuth.signOut();
             Intent intent = new Intent(getActivity(), LoginActivity.class);
@@ -95,6 +105,15 @@ public class ProfileFragment extends Fragment {
                     profileName.setText(user.getFirstName() + " " + user.getLastName());
                     statGender.setText(user.getGender() != null ? user.getGender() : "N/A");
                     
+                    // Show management button only for medical workers
+                    if (User.ROLE_MEDICAL_WORKER.equals(user.getRole())) {
+                        manageAnnouncementsBtn.setVisibility(View.VISIBLE);
+                        announcementDivider.setVisibility(View.VISIBLE);
+                    } else {
+                        manageAnnouncementsBtn.setVisibility(View.GONE);
+                        announcementDivider.setVisibility(View.GONE);
+                    }
+
                     if (user.getProfilePictureUrl() != null && !user.getProfilePictureUrl().isEmpty()) {
                         try {
                             byte[] decodedString = Base64.decode(user.getProfilePictureUrl(), Base64.DEFAULT);
@@ -127,7 +146,6 @@ public class ProfileFragment extends Fragment {
                     }
                 }
                 statVisits.setText(String.valueOf(visits));
-                statPrescriptions.setText("0"); 
             }
 
             @Override
