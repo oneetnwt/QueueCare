@@ -89,7 +89,14 @@ public class LoginActivity extends AppCompatActivity {
 
         loginBtn.setOnClickListener(v -> loginUser());
         signupBtn.setOnClickListener(v -> startActivity(new Intent(this, SignupActivity.class)));
-        forgotBtn.setOnClickListener(v -> startActivity(new Intent(this, ForgotPasswordActivity.class)));
+        forgotBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(this, ForgotPasswordActivity.class);
+            String currentEmail = emailInput.getText().toString().trim();
+            if (!currentEmail.isEmpty()) {
+                intent.putExtra("email", currentEmail);
+            }
+            startActivity(intent);
+        });
         googleBtn.setOnClickListener(v -> signInWithGoogle());
     }
 

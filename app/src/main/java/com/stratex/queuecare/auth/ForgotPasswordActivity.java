@@ -24,6 +24,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
     private EditText emailInput;
     private Button resetBtn;
     private ImageView backBtn;
+    private ProgressBar progressBar;
     private FirebaseAuth mAuth;
 
     @Override
@@ -43,6 +44,13 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         emailInput = findViewById(R.id.emailInput);
         resetBtn = findViewById(R.id.resetBtn);
         backBtn = findViewById(R.id.backBtn);
+        progressBar = findViewById(R.id.progressBar);
+
+        // Autofill email if passed from LoginActivity
+        String emailFromIntent = getIntent().getStringExtra("email");
+        if (emailFromIntent != null) {
+            emailInput.setText(emailFromIntent);
+        }
 
         backBtn.setOnClickListener(v -> finish());
 
@@ -65,11 +73,17 @@ public class ForgotPasswordActivity extends AppCompatActivity {
 
     private void resetPassword(String email) {
         resetBtn.setEnabled(false);
+        resetBtn.setText("");
+        progressBar.setVisibility(View.VISIBLE);
+        
         mAuth.sendPasswordResetEmail(email)
                 .addOnCompleteListener(task -> {
                     resetBtn.setEnabled(true);
+                    resetBtn.setText("Send Reset Link");
+                    progressBar.setVisibility(View.GONE);
+                    
                     if (task.isSuccessful()) {
-                        Toast.makeText(ForgotPasswordActivity.this, "Reset link sent to your email", Toast.LENGTH_LONG).show();
+                        Toast.makeText(ForgotPasswordActivity.this, "Reset link sent to " + email, Toast.LENGTH_LONG).show();
                         finish();
                     } else {
                         Toast.makeText(ForgotPasswordActivity.this, "Error: " + task.getException().getMessage(), Toast.LENGTH_SHORT).show();
